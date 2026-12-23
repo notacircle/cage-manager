@@ -1,0 +1,9 @@
+*
+!/.gitignore
+!/README.md
+!/CAGE-LICENSE.txt
+!/Info.plist
+!/Manager.icns
+!/Manager.swift
+!/preview.png
+!/build.sh

@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+case "${1:-}" in
+  "") name='Cage Manager'; flags=(-O) ;;
+  --test) name='Cage Manager Tests'; flags=(-D SELF_TEST) ;;
+  *) echo 'Usage: ./build.sh [--test]' >&2; exit 2 ;;
+esac
+app="build/$name.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/modulecache
+cp Info.plist "$app/Contents/"
+cp Manager.icns "$app/Contents/Resources/"
+xcrun swiftc -module-cache-path "$PWD/build/modulecache" -target arm64-apple-macosx14.0 \
+  "${flags[@]}" Manager.swift -o "$app/Contents/MacOS/CageManager"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+if [[ "$name" == 'Cage Manager Tests' ]]; then
+  "$app/Contents/MacOS/CageManager"
+else
+  echo "Built $app"
+fi

@@ -1,7 +1,9 @@
-## Cage Manager 1.2.1 for Apple Silicon
+## Cage Manager 1.2.2 for Apple Silicon
 
-Download **Cage-Manager-1.2.1-arm64.dmg** from Assets and drag Cage Manager to Applications. Requires macOS 14 or later and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) installed in /Applications/Cage.app.
+Download **Cage-Manager-1.2.2-arm64.dmg** from Assets and drag Cage Manager to Applications. Requires macOS 14 or later and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) installed in /Applications/Cage.app.
 
+- Pick a color or monochrome menu bar icon directly from two live previews. The selected icon is marked with a check.
+- The Dock now explicitly uses the manager artwork on launch.
 - English interface, menu, messages and documentation.
 - A pixel-art character with a hat and a blue tie in the menu bar. Choose **Monochrome Icon** for a light or dark version that follows macOS.
 - Closing the window keeps the manager in the menu bar. Choose **Monochrome Icon** for a light or dark version that follows macOS. Click outside the menu to dismiss it.

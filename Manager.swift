@@ -298,7 +298,7 @@ struct Panel: View {
       HStack(spacing: 14) {
         Image(
           nsImage: NSImage(
-            contentsOf: Bundle.main.url(forResource: "Manager", withExtension: "icns")!)!
+            contentsOf: Bundle.main.url(forResource: "ManagerHat", withExtension: "icns")!)!
         ).resizable().frame(width: 52, height: 52)
         VStack(alignment: .leading, spacing: 4) {
           Text("Cage Manager").font(.title.bold())
@@ -359,8 +359,38 @@ struct Panel: View {
         if settings.pending {
           Button("Allow…") { SMAppService.openSystemSettingsLoginItems() }
         }
-        Toggle("Monochrome Icon", isOn: $settings.monochrome).toggleStyle(.checkbox)
-          .help("Use a light or dark menu bar icon to match macOS")
+        Spacer()
+        HStack(spacing: 5) {
+          Text("Icon").foregroundStyle(.secondary).padding(.trailing, 2)
+          ForEach([false, true], id: \.self) { mono in
+            let chosen = settings.monochrome == mono
+            let title = mono ? "Monochrome" : "Color"
+            Button {
+              settings.monochrome = mono
+            } label: {
+              HStack(spacing: 3) {
+                Image(nsImage: menuBarIcon(mono))
+                  .renderingMode(mono ? .template : .original)
+                  .interpolation(.none)
+                  .frame(width: 22, height: 20)
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                  .foregroundStyle(Color.accentColor).opacity(chosen ? 1 : 0)
+              }.frame(width: 50, height: 32)
+                .background(
+                  chosen ? Color.accentColor.opacity(0.13) : Color.secondary.opacity(0.08),
+                  in: RoundedRectangle(cornerRadius: 9)
+                )
+                .overlay(
+                  RoundedRectangle(cornerRadius: 9).strokeBorder(
+                    chosen ? Color.accentColor : Color.secondary.opacity(0.2),
+                    lineWidth: chosen ? 1.5 : 1)
+                )
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain).help(title + " menu bar icon").accessibilityLabel(
+              title + " menu bar icon"
+            ).accessibilityAddTraits(chosen ? .isSelected : [])
+          }
+        }
         Spacer()
         Button("Restore Shortcuts") {
           do { for p in list { try p.makeShortcut() } } catch {
@@ -545,8 +575,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
       settings.pending ? "Allow Open at Login…" : "Open at Login", #selector(toggleLogin),
       "power")
     login.state = settings.login ? .on : .off
-    add("Monochrome Icon", #selector(toggleMono), "circle.lefthalf.filled").state =
-      settings.monochrome ? .on : .off
+    menu.addItem(.separator())
+    for mono in [false, true] {
+      let row = add(mono ? "Monochrome Icon" : "Color Icon", #selector(selectIcon(_:)), "circle")
+      row.image = menuBarIcon(mono)
+      row.tag = mono ? 1 : 0
+      row.state = settings.monochrome == mono ? .on : .off
+    }
     menu.addItem(.separator())
     add("Quit Cage Manager", #selector(quitManager), "power.circle")
   }
@@ -560,7 +595,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     showWindow()
     settings.newProfile()
   }
-  @objc func toggleMono() { settings.monochrome.toggle() }
+  @objc func selectIcon(_ sender: NSMenuItem) { settings.monochrome = sender.tag == 1 }
   @objc func toggleLogin() { settings.setLogin(!settings.login) }
   @objc func quitManager() { NSApp.terminate(nil) }
   @objc func restore() {
@@ -605,6 +640,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
         NSApp.terminate(nil)
       }
       return
+    }
+    if let url = Bundle.main.url(forResource: "ManagerHat", withExtension: "icns"),
+      let icon = NSImage(contentsOf: url)
+    {
+      NSApp.applicationIconImage = icon
+      NSApp.dockTile.display()
     }
     installMenu()
     NSApp.setActivationPolicy(.regular)

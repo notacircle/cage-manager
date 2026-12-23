@@ -7,3 +7,8 @@
 !/Manager.swift
 !/preview.png
 !/build.sh
+!/dmg.sh
+!/RELEASE.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/release.yml

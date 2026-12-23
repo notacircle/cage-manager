@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Darwin
+import ServiceManagement
 import SwiftUI
 
 let fm = FileManager.default
@@ -79,7 +80,17 @@ func writeIcon(_ id: Int, _ destination: URL) throws {
 struct Profile: Identifiable {
   let id: Int
   var name: String { "Cage \(id)" }
-  var root: URL { home.appendingPathComponent(".cc-\(id)") }
+  var root: URL {
+    // Optional home-relative folder for profiles created by older launchers.
+    let path = store.appendingPathComponent("\(id).directory")
+    if let name = try? String(contentsOf: path, encoding: .utf8).trimmingCharacters(
+      in: .whitespacesAndNewlines),
+      name.hasPrefix("."), name.count > 2, !name.contains("/"), !name.contains("..")
+    {
+      return home.appendingPathComponent(name)
+    }
+    return home.appendingPathComponent(".cc-\(id)")
+  }
   var downloads: URL { home.appendingPathComponent(root.lastPathComponent + "-downloads") }
   var config: URL { root.appendingPathComponent("config.json") }
   var shortcut: URL { apps.appendingPathComponent(name + ".app") }
@@ -191,10 +202,42 @@ func nextProfile() -> Profile {
   while exists(p.shortcut) || exists(p.root) || exists(p.downloads) { p = Profile(id: p.id + 1) }
   return p
 }
+final class Settings: ObservableObject {
+  @Published var login = SMAppService.mainApp.status == .enabled
+  @Published var pending = SMAppService.mainApp.status == .requiresApproval
+  @Published var creating = false
+  @Published var label = ""
+  func refresh() {
+    login = SMAppService.mainApp.status == .enabled
+    pending = SMAppService.mainApp.status == .requiresApproval
+  }
+  func setLogin(_ enabled: Bool) {
+    defer { refresh() }
+    do {
+      if enabled {
+        if SMAppService.mainApp.status == .requiresApproval {
+          SMAppService.openSystemSettingsLoginItems()
+        } else if SMAppService.mainApp.status != .enabled {
+          try SMAppService.mainApp.register()
+          if SMAppService.mainApp.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+          }
+        }
+      } else {
+        try SMAppService.mainApp.unregister()
+      }
+    } catch { NSAlert(error: error).runModal() }
+  }
+  func newProfile() {
+    if !creating {
+      label = ""
+      creating = true
+    }
+  }
+}
 struct Panel: View {
+  @ObservedObject var settings: Settings
   @State var list = profiles()
-  @State var creating = false
-  @State var label = ""
   @State var errorText = ""
   @State var busy = Set<Int>()
   let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
@@ -211,8 +254,7 @@ struct Panel: View {
         }
         Spacer()
         Button {
-          label = ""
-          creating = true
+          settings.newProfile()
         } label: {
           Label("Создать", systemImage: "plus")
         }.buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut("n")
@@ -257,7 +299,14 @@ struct Panel: View {
       }.background(Color.secondary.opacity(0.055))
       Divider()
       HStack {
-        Text("Ярлыки в ~/Applications").foregroundStyle(.secondary)
+        Toggle(
+          "Запускать при входе",
+          isOn: Binding(get: { settings.login }, set: { settings.setLogin($0) })
+        ).toggleStyle(.checkbox)
+          .help("При входе в macOS запускать только Cage Manager")
+        if settings.pending {
+          Button("Разрешить…") { SMAppService.openSystemSettingsLoginItems() }
+        }
         Spacer()
         Button("Восстановить ярлыки") {
           do { for p in list { try p.makeShortcut() } } catch {
@@ -266,21 +315,21 @@ struct Panel: View {
         }
       }.padding(16)
     }.frame(minWidth: 540, minHeight: 340).onReceive(timer) { _ in list = profiles() }
-      .sheet(isPresented: $creating) {
+      .sheet(isPresented: $settings.creating) {
         VStack(alignment: .leading, spacing: 16) {
           Text("Создать " + nextProfile().name).font(.title2.bold())
           Text(
             "У нового профиля будут свои настройки, загрузки и диск. При первом запуске настройте прокси и войдите в аккаунт."
           ).fixedSize(horizontal: false, vertical: true)
-          TextField("Метка в менеджере (необязательно)", text: $label)
+          TextField("Метка в менеджере (необязательно)", text: $settings.label)
           HStack {
             Spacer()
-            Button("Отмена") { creating = false }.keyboardShortcut(.cancelAction)
+            Button("Отмена") { settings.creating = false }.keyboardShortcut(.cancelAction)
             Button("Создать") {
-              creating = false
+              settings.creating = false
               do {
                 try nextProfile().create(
-                  String(label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48)))
+                  String(settings.label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48)))
                 list = profiles()
               } catch { errorText = error.localizedDescription }
             }.keyboardShortcut(.defaultAction)
@@ -296,7 +345,96 @@ struct Panel: View {
       }
   }
 }
-final class Delegate: NSObject, NSApplicationDelegate {
+final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+  lazy var settings = Settings()
+  var status: NSStatusItem?
+  func installMenu() {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let icon = NSImage(
+      systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: "Cage Manager")
+    icon?.isTemplate = true
+    item.button?.image = icon
+    item.button?.toolTip = "Cage Manager"
+    let menu = NSMenu()
+    menu.delegate = self
+    item.menu = menu
+    status = item
+  }
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.removeAllItems()
+    settings.refresh()
+    @discardableResult func add(_ name: String, _ selector: Selector, _ symbol: String)
+      -> NSMenuItem
+    {
+      let row = menu.addItem(withTitle: name, action: selector, keyEquivalent: "")
+      row.target = self
+      row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+      return row
+    }
+    add("Открыть Cage Manager", #selector(showWindow), "macwindow")
+    add("Создать профиль…", #selector(createProfile), "plus")
+    let list = profiles()
+    if !list.isEmpty {
+      menu.addItem(.separator())
+      for p in list {
+        let active = p.running != nil
+        add(
+          (active ? "Показать " : "Запустить ") + p.title, #selector(runProfile(_:)),
+          active ? "macwindow.on.rectangle" : "play.fill"
+        ).tag = p.id
+      }
+    }
+    menu.addItem(.separator())
+    add("Восстановить ярлыки", #selector(restore), "arrow.clockwise")
+    let login = add(
+      settings.pending ? "Разрешить автозапуск…" : "Запускать при входе", #selector(toggleLogin),
+      "power")
+    login.state = settings.login ? .on : .off
+    menu.addItem(.separator())
+    add("Завершить Cage Manager", #selector(quitManager), "power.circle")
+  }
+  @objc func showWindow() {
+    NSApp.setActivationPolicy(.regular)
+    window?.deminiaturize(nil)
+    window?.makeKeyAndOrderFront(nil)
+    NSApp.activate()
+  }
+  @objc func createProfile() {
+    showWindow()
+    settings.newProfile()
+  }
+  @objc func toggleLogin() { settings.setLogin(!settings.login) }
+  @objc func quitManager() { NSApp.terminate(nil) }
+  @objc func restore() {
+    do { for p in profiles() { try p.makeShortcut() } } catch {
+      showWindow()
+      NSAlert(error: error).runModal()
+    }
+  }
+  @objc func runProfile(_ sender: NSMenuItem) {
+    Profile(id: sender.tag).launch { [weak self] msg in
+      if let msg = msg {
+        self?.showWindow()
+        let alert = NSAlert()
+        alert.messageText = msg
+        alert.runModal()
+      }
+    }
+  }
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    sender.orderOut(nil)
+    NSApp.setActivationPolicy(.accessory)
+    return false
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
+  {
+    if launcher == nil { showWindow() }
+    return true
+  }
+  func applicationDidBecomeActive(_ notification: Notification) {
+    if launcher == nil { settings.refresh() }
+  }
+
   var window: NSWindow?
   func applicationDidFinishLaunching(_ notification: Notification) {
     if let n = launcher {
@@ -310,10 +448,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
       }
       return
     }
+    installMenu()
     NSApp.setActivationPolicy(.regular)
     let menu = NSMenu()
     let item = menu.addItem(withTitle: "Cage Manager", action: nil, keyEquivalent: "")
     let appMenu = NSMenu()
+    appMenu.addItem(
+      withTitle: "Скрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     appMenu.addItem(
       withTitle: "Завершить Cage Manager", action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
@@ -333,15 +474,15 @@ final class Delegate: NSObject, NSApplicationDelegate {
     w.title = "Cage Manager"
     w.titleVisibility = .hidden
     w.titlebarAppearsTransparent = true
-    w.contentView = NSHostingView(rootView: Panel().padding(.top, 18))
+    w.contentView = NSHostingView(rootView: Panel(settings: settings).padding(.top, 18))
     w.setContentSize(NSSize(width: 580, height: 420))
     w.center()
     w.isReleasedWhenClosed = false
-    w.makeKeyAndOrderFront(nil)
     window = w
-    NSApp.activate()
+    w.delegate = self
+    showWindow()
   }
-  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 #if SELF_TEST
   try folder(home)
@@ -360,6 +501,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
   try fm.removeItem(at: Profile(id: 1).shortcut)
   try Profile(id: 1).makeShortcut()
+  try ".example-profile".write(
+    to: store.appendingPathComponent("1.directory"), atomically: true, encoding: .utf8)
+  precondition(Profile(id: 1).root.lastPathComponent == ".example-profile")
   try folder(Profile(id: 3).root)
   precondition(nextProfile().id == 4)
   print("OK: isolated profiles, numbered launchers, restore and collision handling")

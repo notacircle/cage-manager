@@ -1,0 +1,42 @@
+name: Publish macOS DMG
+on:
+  push:
+    branches: [main]
+    paths: [RELEASE.md]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and package Apple Silicon build
+        run: |
+          bash build.sh --test
+          bash dmg.sh
+      - name: Publish only after verifying uploaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          tag="v$version"
+          dmg="Cage-Manager-$version-arm64.dmg"
+          gh release create "$tag" "build/$dmg" "build/$dmg.sha256" \
+            --draft --target "$GITHUB_SHA" --title "Cage Manager $version" --notes-file RELEASE.md
+          mkdir -p build/verify
+          gh release download "$tag" --pattern "$dmg*" --dir build/verify
+          cmp "build/$dmg" "build/verify/$dmg"
+          (cd build/verify && shasum -a 256 -c "$dmg.sha256")
+          gh release edit "$tag" --draft=false --latest

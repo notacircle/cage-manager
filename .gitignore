@@ -16,3 +16,4 @@
 !/dist/Cage-Manager-*-arm64.dmg
 !/dist/Cage-Manager-*-arm64.dmg.sha256
 !/test-launch.sh
+!/Paths.swift

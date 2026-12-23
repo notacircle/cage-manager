@@ -1,15 +1,14 @@
-## Cage Manager 1.2.2 for Apple Silicon
+## Cage Manager 1.3.0 for Apple Silicon
 
-Download **Cage-Manager-1.2.2-arm64.dmg** from Assets and drag Cage Manager to Applications. Requires macOS 14 or later and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) installed in /Applications/Cage.app.
+Download **Cage-Manager-1.3.0-arm64.dmg** from Assets and drag Cage Manager to Applications. Requires macOS 14 or later and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) installed in /Applications/Cage.app.
 
-- Pick a color or monochrome menu bar icon directly from two live previews. The selected icon is marked with a check.
-- The Dock now explicitly uses the manager artwork on launch.
-- English interface, menu, messages and documentation.
-- A pixel-art character with a hat and a blue tie in the menu bar. Choose **Monochrome Icon** for a light or dark version that follows macOS.
-- Closing the window keeps the manager in the menu bar. Choose **Monochrome Icon** for a light or dark version that follows macOS. Click outside the menu to dismiss it.
-- Optional Open at Login starts the manager without launching profiles.
-- Per-profile launch protection shared by the window, menu and shortcuts. Tested with concurrent requests and a restart.
+- Use the gear beside each profile to edit its label and inspect configuration, storage and downloads.
+- Import existing profiles in place or switch a numbered shortcut to another profile.
+- Move the whole profile, VM storage or downloads with progress and SHA-256 verification. Original data stays on disk. External projects stay in place.
+- Reconnect managed storage by its recorded ID.
 
-**Upgrading?** Quit the manager, replace the app and move your old numbered launcher apps to a backup folder. Use **Restore Shortcuts** to update their embedded launch code. Keep your profile folders in place.
+Stop the VM and quit Cage before changing paths. Back up your profiles first.
+
+**Upgrading?** Quit Cage Manager, replace the app and click **Restore Shortcuts** to update older numbered launchers.
 
 This build uses an ad hoc signature and is not notarized. macOS may require approval on first launch. See the README for checksum verification and installation details.

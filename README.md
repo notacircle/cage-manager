@@ -4,12 +4,12 @@
 
 Run several [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) profiles from a single installation. Give each profile its own settings, downloads and numbered shortcut. Open any profile from the menu bar, Finder or Dock.
 
-**[Download Cage Manager 1.2.2 for Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.2-arm64.dmg)** · [SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.2-arm64.dmg.sha256) · [Releases](https://github.com/notacircle/cage-manager/releases)
+**[Download Cage Manager 1.3.0 for Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.3.0-arm64.dmg)** · [SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.3.0-arm64.dmg.sha256) · [Releases](https://github.com/notacircle/cage-manager/releases)
 
 ## Install from the disk image
 
-1. Use a Mac with Apple Silicon and macOS 14 or later. Install [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) at `/Applications/Cage.app`. Cage Manager relies on the `CLAUDE_CAGE_CONFIG` support in Cage 0.2.7. Cage has its own system requirements.
-2. Download the DMG and its matching checksum file. To verify the download, open Terminal in the download folder and run `shasum -a 256 -c Cage-Manager-1.2.2-arm64.dmg.sha256`. Expect `OK`.
+1. Use a Mac with Apple Silicon and macOS 14 or later. Install [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) at `/Applications/Cage.app`. Cage Manager relies on the `CLAUDE_CAGE_CONFIG` support in Cage 0.2.8. Cage has its own system requirements.
+2. Download the DMG and its matching checksum file. To verify the download, open Terminal in the download folder and run `shasum -a 256 -c Cage-Manager-1.3.0-arm64.dmg.sha256`. Expect `OK`.
 3. Open the DMG, drag **Cage Manager** to **Applications**, eject the image and launch the installed copy. No compiler is needed.
 4. The build is ad hoc signed and has no Apple Developer ID or notarization. macOS may block the first launch. If you trust the source and verified the download, check **System Settings → Privacy & Security** for **Open Anyway** after attempting to open the app. Stop if the checksum fails or macOS reports malware.
 
@@ -23,7 +23,25 @@ Cage Manager is an independent utility. It does not include Cage, accounts, prox
 4. Repeat for additional profiles. Configure each account, proxy and set of shared projects separately. Choose CPU and memory limits in Cage.
 5. Click the folder icon to reveal a numbered shortcut in `~/Applications`. Drag it to the Dock for direct access. Shortcuts also work when the manager has quit.
 
-**Show** brings a tracked instance to the front. **Restore Shortcuts** recreates missing launchers and preserves existing ones. To stop a virtual machine, use Cage's own controls.
+**Show** brings a tracked instance to the front. **Restore Shortcuts** recreates missing launchers and upgrades older manager launchers after saving a backup. To stop a virtual machine, use Cage's own controls.
+
+## Change paths and import profiles
+
+Stop the virtual environment and quit its Cage app before changing paths. Make a separate backup first. Click the gear beside a profile to inspect its paths. **Reveal** opens Finder. **Save Name** changes the display label and leaves directories and shortcut numbers unchanged.
+
+| Action | Result |
+| --- | --- |
+| **Import… → Choose Profile…** | Register an existing, trusted folder containing `environment.json` in place with a new number and shortcut. The picker shows hidden folders. |
+| **Configuration Path → Choose…** | Switch the current number to a different existing profile, including its storage and downloads. No settings are merged. |
+| **Storage Path → Move…** | Copy the active VM state to new storage and link the profile to it. Use a local APFS volume with ownership enabled. |
+| **Storage Path → Reconnect…** | Reattach previously managed storage with a matching storage ID. Select the directory containing `state`. Available only for registered storage. |
+| **Downloads Path → Choose…** | Link a dedicated existing folder without copying previous downloads. Its contents may be accessible to the guest. |
+| **Downloads Path → Move…** | Copy downloads to a new folder and link it to the profile. |
+| **Move Profile…** | Copy configuration, active VM state (including external state) and downloads. The new profile holds its own state and uses a sibling folder ending in `-downloads`. External project folders stay in place. |
+
+For a move, enter a **new folder name** under an existing parent. Keep paths short for VM socket limits. Allow space for both copies. The manager checks copied files with SHA-256 before switching. Original data stays on disk. A replaced local state or downloads directory gets a backup suffix. For linked directories the original data remains at the old target. Verify the new profile before retiring backups. Never run both copies of the same VM.
+
+If interrupted, keep both locations intact. An unfinished link update can leave an `N.transfer` file in the manager support directory that blocks launch. Check the links, storage ID, metadata and backups before clearing the marker or retrying with a fresh destination.
 
 ## Menu bar and login
 
@@ -38,7 +56,7 @@ Enable **Open at Login** in the window or menu to start just the manager when yo
 ## Upgrade from an earlier version
 
 1. Quit Cage Manager with **⌘Q**. Replace the app in its existing location. Avoid keeping two active installations in Applications and ~/Applications.
-2. **Refresh existing numbered shortcuts** to pick up the new launch protection. Move only the numbered launcher apps created by Cage Manager to a backup folder. Open the updated manager and click **Restore Shortcuts**. Leave profile data and virtual disks in place.
+2. Open the updated manager and click **Restore Shortcuts** to update the launch code embedded in older numbered apps. Keep your profile folders in place.
 3. Check **Open at Login** and try one profile before starting the rest. Update Cage separately.
 
 ## Storage and launch behavior
@@ -50,7 +68,7 @@ Replace N with the profile number, for example `~/.cc-1/`.
 | `~/.cc-N/` | Profile data and, after setup, `config.json` |
 | `~/.cc-N-downloads/` | Dedicated downloads folder |
 | `~/Applications/Cage N.app` | Numbered launcher |
-| `~/Library/Application Support/Cage Manager/` | Labels in `N.profile`, optional legacy folder names in `N.directory`, session records and locks |
+| `~/Library/Application Support/Cage Manager/` | Labels in `N.profile`, absolute paths or legacy folder names in `N.directory`, session records and locks |
 
 The manager lists registered profiles. It does not automatically import an existing default Cage profile. A legacy folder mapping can point to a different hidden folder inside the user's home directory.
 
@@ -87,7 +105,7 @@ bash build.sh
 open "build/Cage Manager.app"
 ```
 
-Alternatively, download the source ZIP, extract it and start from the first build command in the extracted folder. Run tests in a logged-in macOS desktop session. The first test checks creation, numbering, legacy mapping and shortcut restoration. The launch test opens temporary probe applications and submits 48 requests across two profiles, including a restart. Neither test launches a real Cage environment.
+Alternatively, download the source ZIP, extract it and start from the first build command in the extracted folder. Run tests in a logged-in macOS desktop session. The first test checks creation, numbering, legacy mapping shortcut restoration, import, relocation, storage identity and conflicting paths. The launch test opens temporary probe applications and submits 48 requests across two profiles, including a restart. Neither test launches a real Cage environment.
 
 Run `bash dmg.sh` to build and verify a compressed image and write its checksum under `build/`. For a release, update the version in Info.plist, release notes and download links. Place the matching DMG and checksum in `dist/`. The GitHub Actions workflow verifies both files before publishing the release.
 

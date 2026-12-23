@@ -29,8 +29,8 @@ codesign --force --sign - "$temp/Probe.app"
 sed -e '/^final class Settings/,$d' \
     -e 's@let home = fm.homeDirectoryForCurrentUser@let home = URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_HOME"]!)@' \
     -e 's@let cage = URL(fileURLWithPath: "/Applications/Cage.app")@let cage = home.appendingPathComponent("Probe.app")@' \
-    -e 's/io.github.lee-xeo.claude-cage/local.cagemanager.testprobe/' Manager.swift > "$temp/Launch.swift"
-cat >> "$temp/Launch.swift" <<'SWIFT'
+    -e 's/io.github.lee-xeo.claude-cage/local.cagemanager.testprobe/' Manager.swift > "$temp/main.swift"
+cat >> "$temp/main.swift" <<'SWIFT'
 precondition(home.path==ProcessInfo.processInfo.environment["TEST_HOME"])
 precondition(cage.lastPathComponent=="Probe.app")
 let app=NSApplication.shared
@@ -42,7 +42,8 @@ profile.launch { error in
 DispatchQueue.main.asyncAfter(deadline:.now()+10){exit(2)}
 app.run()
 SWIFT
-xcrun swiftc "$temp/Launch.swift" -o "$temp/launch"
+sed '/^struct PathEditor/,$d' Paths.swift > "$temp/Paths.swift"
+xcrun swiftc "$temp/main.swift" "$temp/Paths.swift" -o "$temp/launch"
 state="$temp/Library/Application Support/Cage Manager"
 mkdir -p "$state"
 for n in 1 2; do

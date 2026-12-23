@@ -6,7 +6,7 @@ import SwiftUI
 
 let fm = FileManager.default
 #if SELF_TEST
-  let home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  let home = URL(fileURLWithPath: "/private/tmp/cm-" + UUID().uuidString.prefix(12))
 #else
   let home = fm.homeDirectoryForCurrentUser
 #endif
@@ -85,9 +85,14 @@ struct Profile: Identifiable {
     let path = store.appendingPathComponent("\(id).directory")
     if let name = try? String(contentsOf: path, encoding: .utf8).trimmingCharacters(
       in: .whitespacesAndNewlines),
-      name.hasPrefix("."), name.count > 2, !name.contains("/"), !name.contains("..")
+      !name.isEmpty
     {
-      return home.appendingPathComponent(name)
+      if name.hasPrefix("/") { return URL(fileURLWithPath: name) }
+      if name.hasPrefix("."), name.count > 2, !name.contains("/"), !name.contains("..") {
+        return home.appendingPathComponent(name)
+      }
+      return child(store, "invalid-configuration")
+
     }
     return home.appendingPathComponent(".cc-\(id)")
   }
@@ -131,7 +136,17 @@ struct Profile: Identifiable {
     return app
   }
   func makeShortcut() throws {
-    if exists(shortcut) {
+    // Replace only our own older generated launchers, preserving a rollback copy.
+    var old: URL?
+    if exists(shortcut), let bundle = Bundle(url: shortcut),
+      bundle.bundleIdentifier == "local.cagemanager.profile.\(id)",
+      bundle.object(forInfoDictionaryKey: "ProfileNumber") as? Int == id,
+      let version = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+      (Int(version) ?? Int.max) < 6
+    {
+      old = child(store, "Launcher-\(id)-" + UUID().uuidString + ".backup")
+    }
+    if exists(shortcut) && old == nil {
       guard Bundle(url: shortcut)?.bundleIdentifier == "local.cagemanager.profile.\(id)" else {
         throw Failure("The name \(name).app is already in use.")
       }
@@ -149,7 +164,7 @@ struct Profile: Identifiable {
     let plist: [String: Any] = [
       "CFBundleExecutable": "CageManager", "CFBundleIdentifier": "local.cagemanager.profile.\(id)",
       "CFBundleName": name, "CFBundleDisplayName": name, "CFBundleIconFile": "Cage.icns",
-      "CFBundlePackageType": "APPL", "CFBundleVersion": "1", "LSUIElement": true,
+      "CFBundlePackageType": "APPL", "CFBundleVersion": "6", "LSUIElement": true,
       "ProfileNumber": id,
     ]
     try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(
@@ -160,7 +175,11 @@ struct Profile: Identifiable {
     try signer.run()
     signer.waitUntilExit()
     guard signer.terminationStatus == 0 else { throw Failure("Could not sign the shortcut.") }
-    try fm.moveItem(at: tmp, to: shortcut)
+    if let old = old { try fm.moveItem(at: shortcut, to: old) }
+    do { try fm.moveItem(at: tmp, to: shortcut) } catch {
+      if let old = old, !present(shortcut) { try fm.moveItem(at: old, to: shortcut) }
+      throw error
+    }
   }
   func create(_ label: String) throws {
     #if !SELF_TEST
@@ -207,6 +226,28 @@ struct Profile: Identifiable {
       complete("Check /Applications/Cage.app and the profile folder.")
       return
     }
+    if present(child(store, "\(id).transfer")) {
+      close(lockFD)
+      complete("An interrupted path change needs recovery. Check Cage Manager’s support folder.")
+      return
+    }
+    let layout = Layout(root: root)
+    do {
+      guard !present(child(root, "environment-storage-pending.json")),
+        link(layout.defaultDownloads) == nil || directory(layout.defaultDownloads),
+        link(layout.anchor) == nil || directory(layout.anchor)
+      else { throw Failure("Reconnect the profile drive or finish Cage storage recovery.") }
+      if present(layout.registration) {
+        try layout.validateStorage(layout.storage)
+        guard same(layout.anchor, layout.state) else {
+          throw Failure("Storage link mismatch. Check Profile Settings.")
+        }
+      }
+    } catch {
+      close(lockFD)
+      complete(error.localizedDescription)
+      return
+    }
     let opts = NSWorkspace.OpenConfiguration()
     opts.createsNewApplicationInstance = true
     opts.activates = true
@@ -244,7 +285,9 @@ func profiles() -> [Profile] {
 }
 func nextProfile() -> Profile {
   var p = Profile(id: (profiles().last?.id ?? 0) + 1)
-  while exists(p.shortcut) || exists(p.root) || exists(p.downloads) { p = Profile(id: p.id + 1) }
+  while present(p.mapping) || present(p.shortcut) || present(p.root) || present(p.downloads) {
+    p = Profile(id: p.id + 1)
+  }
   return p
 }
 final class Settings: ObservableObject {
@@ -258,6 +301,9 @@ final class Settings: ObservableObject {
   @Published var login = SMAppService.mainApp.status == .enabled
   @Published var pending = SMAppService.mainApp.status == .requiresApproval
   @Published var creating = false
+  @Published var editing: Profile?
+  @Published var importing = false
+  @Published var transferring = false
   @Published var label = ""
   func refresh() {
     login = SMAppService.mainApp.status == .enabled
@@ -281,7 +327,7 @@ final class Settings: ObservableObject {
     } catch { NSAlert(error: error).runModal() }
   }
   func newProfile() {
-    if !creating {
+    if !creating && editing == nil && !importing && !transferring {
       label = ""
       creating = true
     }
@@ -305,6 +351,8 @@ struct Panel: View {
           Text("Independent profiles").foregroundStyle(.secondary)
         }
         Spacer()
+        Button("Import…") { settings.importing = true }.controlSize(.large).help(
+          "Import Existing Profile")
         Button {
           settings.newProfile()
         } label: {
@@ -329,10 +377,15 @@ struct Panel: View {
                 Text(p.title).font(.headline).lineLimit(1)
                 Text(
                   exists(p.config)
-                    ? "~/" + p.root.lastPathComponent : "Setup required"
-                ).font(.caption).foregroundStyle(.secondary)
+                    ? (p.root.path as NSString).abbreviatingWithTildeInPath : "Setup required"
+                ).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
               }
               Spacer()
+              Button {
+                settings.editing = p
+              } label: {
+                Image(systemName: "gearshape")
+              }.help("Profile Settings").accessibilityLabel("Settings for " + p.name)
               Button {
                 NSWorkspace.shared.activateFileViewerSelecting([p.shortcut])
               } label: {
@@ -399,6 +452,10 @@ struct Panel: View {
         }
       }.padding(16)
     }.frame(minWidth: 540, minHeight: 340).onReceive(timer) { _ in list = profiles() }
+      .sheet(item: $settings.editing) { p in PathEditor(settings: settings, p: p, adding: false) }
+      .sheet(isPresented: $settings.importing) {
+        PathEditor(settings: settings, p: nextProfile(), adding: true)
+      }
       .sheet(isPresented: $settings.creating) {
         VStack(alignment: .leading, spacing: 16) {
           Text("Create " + nextProfile().name).font(.title2.bold())
@@ -557,7 +614,11 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
       return row
     }
     add("Open Cage Manager", #selector(showWindow), "macwindow")
+    if settings.transferring || settings.editing != nil || settings.importing || settings.creating {
+      return
+    }
     add("New Profile…", #selector(createProfile), "plus")
+    add("Import Existing Profile…", #selector(importProfile), "square.and.arrow.down")
     let list = profiles()
     if !list.isEmpty {
       menu.addItem(.separator())
@@ -591,6 +652,10 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     window?.makeKeyAndOrderFront(nil)
     NSApp.activate()
   }
+  @objc func importProfile() {
+    showWindow()
+    settings.importing = true
+  }
   @objc func createProfile() {
     showWindow()
     settings.newProfile()
@@ -614,7 +679,15 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
       }
     }
   }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    if launcher == nil && settings.transferring {
+      NSSound.beep()
+      return .terminateCancel
+    }
+    return .terminateNow
+  }
   func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if settings.transferring || sender.attachedSheet != nil { return false }
     sender.orderOut(nil)
     NSApp.setActivationPolicy(.accessory)
     return false
@@ -667,14 +740,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     edit.submenu = sub
     NSApp.mainMenu = menu
     let w = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 580, height: 420),
+      contentRect: NSRect(x: 0, y: 0, width: 646, height: 440),
       styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
       backing: .buffered, defer: false)
     w.title = "Cage Manager"
     w.titleVisibility = .hidden
     w.titlebarAppearsTransparent = true
     w.contentView = NSHostingView(rootView: Panel(settings: settings).padding(.top, 18))
-    w.setContentSize(NSSize(width: 580, height: 420))
+    w.setContentSize(NSSize(width: 646, height: 440))
     w.center()
     w.isReleasedWhenClosed = false
     window = w
@@ -684,7 +757,8 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
 #if SELF_TEST
-  try folder(home)
+  try fm.createDirectory(
+    at: home, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
   defer { try? fm.removeItem(at: home) }
   precondition(profiles().isEmpty)
   try nextProfile().create("Test")
@@ -698,13 +772,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
       Bundle(url: profile.shortcut)?.object(forInfoDictionaryKey: "ProfileNumber") as? Int
         == profile.id)
   }
+  try pathTests()
   try fm.removeItem(at: Profile(id: 1).shortcut)
   try Profile(id: 1).makeShortcut()
   try ".example-profile".write(
     to: store.appendingPathComponent("1.directory"), atomically: true, encoding: .utf8)
   precondition(Profile(id: 1).root.lastPathComponent == ".example-profile")
-  try folder(Profile(id: 3).root)
-  precondition(nextProfile().id == 4)
+  try folder(Profile(id: 5).root)
+  precondition(nextProfile().id == 6)
   print("OK: isolated profiles, numbered launchers, restore and collision handling")
 #else
   let delegate = Delegate()

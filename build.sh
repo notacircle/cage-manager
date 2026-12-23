@@ -13,8 +13,9 @@ fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/modulecache
 cp Info.plist "$app/Contents/"
 cp Manager.icns "$app/Contents/Resources/ManagerHat.icns"
+cp Manager.swift build/main.swift
 xcrun swiftc -module-cache-path "$PWD/build/modulecache" -target arm64-apple-macosx14.0 \
-  "${flags[@]}" Manager.swift -o "$app/Contents/MacOS/CageManager"
+  "${flags[@]}" build/main.swift Paths.swift -o "$app/Contents/MacOS/CageManager"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 if [[ "$name" == 'Cage Manager Tests' ]]; then

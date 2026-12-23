@@ -75,7 +75,7 @@ func writeIcon(_ id: Int, _ destination: URL) throws {
   try task.run()
   task.waitUntilExit()
   try fm.removeItem(at: dir)
-  if task.terminationStatus != 0 { throw Failure("Не удалось создать значок.") }
+  if task.terminationStatus != 0 { throw Failure("Could not create the icon.") }
 }
 struct Profile: Identifiable {
   let id: Int
@@ -100,19 +100,40 @@ struct Profile: Identifiable {
     let custom = (try? String(contentsOf: marker, encoding: .utf8)) ?? ""
     return custom.isEmpty ? name : name + " · " + custom
   }
-  var running: NSRunningApplication? {
+  static func birth(_ pid: Int32) -> UInt64? {
+    guard pid > 0 else { return nil }
+    var info = proc_bsdinfo()
+    let bytes = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, bytes) == bytes else { return nil }
+    return info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec
+  }
+  var livePID: Int32? {
     guard let data = try? Data(contentsOf: session),
       let rec = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let pid = rec["pid"] as? Int32, let date = rec["date"] as? Double,
-      let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == defaultsID,
-      abs((app.launchDate?.timeIntervalSince1970 ?? 0) - date) < 0.001
+      let pid = rec["pid"] as? Int32, pid > 0
+    else { return nil }
+    if let start = rec["birth"] as? String, let actual = Self.birth(pid) {
+      return String(actual) == start ? pid : nil
+    }
+    // Older launchers recorded only the Launch Services date.
+    if let app = NSRunningApplication(processIdentifier: pid),
+      let date = rec["date"] as? Double, let launch = app.launchDate,
+      let bundle = app.bundleIdentifier
+    {
+      return bundle == defaultsID && abs(launch.timeIntervalSince1970 - date) < 0.001 ? pid : nil
+    }
+    return kill(pid, 0) == 0 ? pid : nil
+  }
+  var running: NSRunningApplication? {
+    guard let pid = livePID, let app = NSRunningApplication(processIdentifier: pid),
+      app.bundleIdentifier == defaultsID
     else { return nil }
     return app
   }
   func makeShortcut() throws {
     if exists(shortcut) {
       guard Bundle(url: shortcut)?.bundleIdentifier == "local.cagemanager.profile.\(id)" else {
-        throw Failure("Имя \(name).app уже занято.")
+        throw Failure("The name \(name).app is already in use.")
       }
       return
     }
@@ -138,16 +159,16 @@ struct Profile: Identifiable {
     signer.arguments = ["--force", "--sign", "-", tmp.path]
     try signer.run()
     signer.waitUntilExit()
-    guard signer.terminationStatus == 0 else { throw Failure("Не удалось подписать ярлык.") }
+    guard signer.terminationStatus == 0 else { throw Failure("Could not sign the shortcut.") }
     try fm.moveItem(at: tmp, to: shortcut)
   }
   func create(_ label: String) throws {
     #if !SELF_TEST
-      guard exists(cage) else { throw Failure("Сначала установите /Applications/Cage.app.") }
+      guard exists(cage) else { throw Failure("Install Cage in /Applications/Cage.app first.") }
     #endif
     try folder(store)
     guard id > 0, !exists(root), !exists(downloads), !exists(shortcut), !exists(marker) else {
-      throw Failure("Папка или ярлык уже существует.")
+      throw Failure("A folder or shortcut already exists.")
     }
     try fm.createDirectory(
       at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -158,21 +179,32 @@ struct Profile: Identifiable {
     try makeShortcut()
   }
   func launch(_ complete: @escaping (String?) -> Void) {
-    if let app = running {
-      app.activate(options: [.activateAllWindows])
+    let lockFD = open(
+      store.appendingPathComponent("\(id).lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW,
+      0o600)
+    guard lockFD >= 0 else {
+      complete("Cannot open the profile lock.")
+      return
+    }
+    guard flock(lockFD, LOCK_EX | LOCK_NB) == 0 else {
+      let busy = errno == EWOULDBLOCK
+      close(lockFD)
+      complete(busy ? nil : "Cannot lock this profile.")
+      return
+    }
+    // Read the session only after acquiring the cross-process lock. A previous
+    // launcher may have finished writing it while this request was waiting.
+    if livePID != nil {
+      close(lockFD)
+      _ = running?.activate(options: [.activateAllWindows])
       complete(nil)
       return
     }
     guard exists(cage), exists(root), exists(root.appendingPathComponent("environment.json")),
       exists(marker)
     else {
-      complete("Проверьте /Applications/Cage.app и каталог профиля.")
-      return
-    }
-    let lockFD = open(store.appendingPathComponent("\(id).lock").path, O_CREAT | O_RDWR, 0o600)
-    guard lockFD >= 0, flock(lockFD, LOCK_EX | LOCK_NB) == 0 else {
-      if lockFD >= 0 { close(lockFD) }
-      complete("Этот профиль уже запускается.")
+      close(lockFD)
+      complete("Check /Applications/Cage.app and the profile folder.")
       return
     }
     let opts = NSWorkspace.OpenConfiguration()
@@ -182,10 +214,23 @@ struct Profile: Identifiable {
     NSWorkspace.shared.openApplication(at: cage, configuration: opts) { app, error in
       DispatchQueue.main.async {
         defer { close(lockFD) }
-        if let app = app, let date = app.launchDate {
-          try? save(["pid": app.processIdentifier, "date": date.timeIntervalSince1970], session)
+        guard let app = app, app.processIdentifier > 0 else {
+          complete(
+            error?.localizedDescription
+              ?? "The app did not report a running session. Check Cage before retrying.")
+          return
         }
-        complete(error?.localizedDescription)
+        do {
+          let pid = app.processIdentifier
+          var record: [String: Any] = ["pid": pid]
+          if let start = Self.birth(pid) { record["birth"] = String(start) }
+          if let date = app.launchDate { record["date"] = date.timeIntervalSince1970 }
+          try save(record, session)
+          complete(nil)
+        } catch {
+          complete(
+            "Cage opened, but its session could not be saved. Close it before launching again.")
+        }
       }
     }
   }
@@ -203,6 +248,13 @@ func nextProfile() -> Profile {
   return p
 }
 final class Settings: ObservableObject {
+  @Published var monochrome = UserDefaults.standard.bool(forKey: "MonochromeMenuIcon") {
+    didSet {
+      UserDefaults.standard.set(monochrome, forKey: "MonochromeMenuIcon")
+      iconChanged?(monochrome)
+    }
+  }
+  var iconChanged: ((Bool) -> Void)?
   @Published var login = SMAppService.mainApp.status == .enabled
   @Published var pending = SMAppService.mainApp.status == .requiresApproval
   @Published var creating = false
@@ -250,13 +302,13 @@ struct Panel: View {
         ).resizable().frame(width: 52, height: 52)
         VStack(alignment: .leading, spacing: 4) {
           Text("Cage Manager").font(.title.bold())
-          Text("Независимые профили").foregroundStyle(.secondary)
+          Text("Independent profiles").foregroundStyle(.secondary)
         }
         Spacer()
         Button {
           settings.newProfile()
         } label: {
-          Label("Создать", systemImage: "plus")
+          Label("Create", systemImage: "plus")
         }.buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut("n")
       }.padding(20)
       Divider()
@@ -264,8 +316,8 @@ struct Panel: View {
         LazyVStack(spacing: 10) {
           if list.isEmpty {
             ContentUnavailableView(
-              "Профилей пока нет", systemImage: "square.stack.3d.up",
-              description: Text("Нажмите «Создать» или ⌘N, чтобы добавить первый профиль."))
+              "No profiles yet", systemImage: "square.stack.3d.up",
+              description: Text("Click Create or press ⌘N to add your first profile."))
           }
           ForEach(list) { p in
             HStack(spacing: 12) {
@@ -277,7 +329,7 @@ struct Panel: View {
                 Text(p.title).font(.headline).lineLimit(1)
                 Text(
                   exists(p.config)
-                    ? "~/" + p.root.lastPathComponent : "Требуется первичная настройка"
+                    ? "~/" + p.root.lastPathComponent : "Setup required"
                 ).font(.caption).foregroundStyle(.secondary)
               }
               Spacer()
@@ -285,8 +337,8 @@ struct Panel: View {
                 NSWorkspace.shared.activateFileViewerSelecting([p.shortcut])
               } label: {
                 Image(systemName: "folder")
-              }.help("Показать ярлык в Finder")
-              Button(p.running == nil ? "Запустить" : "Показать") {
+              }.help("Show shortcut in Finder")
+              Button(p.livePID == nil ? "Launch" : "Show") {
                 busy.insert(p.id)
                 p.launch { msg in
                   busy.remove(p.id)
@@ -300,15 +352,17 @@ struct Panel: View {
       Divider()
       HStack {
         Toggle(
-          "Запускать при входе",
+          "Open at Login",
           isOn: Binding(get: { settings.login }, set: { settings.setLogin($0) })
         ).toggleStyle(.checkbox)
-          .help("При входе в macOS запускать только Cage Manager")
+          .help("Open only Cage Manager when you log in to macOS")
         if settings.pending {
-          Button("Разрешить…") { SMAppService.openSystemSettingsLoginItems() }
+          Button("Allow…") { SMAppService.openSystemSettingsLoginItems() }
         }
+        Toggle("Monochrome Icon", isOn: $settings.monochrome).toggleStyle(.checkbox)
+          .help("Use a light or dark menu bar icon to match macOS")
         Spacer()
-        Button("Восстановить ярлыки") {
+        Button("Restore Shortcuts") {
           do { for p in list { try p.makeShortcut() } } catch {
             errorText = error.localizedDescription
           }
@@ -317,15 +371,15 @@ struct Panel: View {
     }.frame(minWidth: 540, minHeight: 340).onReceive(timer) { _ in list = profiles() }
       .sheet(isPresented: $settings.creating) {
         VStack(alignment: .leading, spacing: 16) {
-          Text("Создать " + nextProfile().name).font(.title2.bold())
+          Text("Create " + nextProfile().name).font(.title2.bold())
           Text(
-            "У нового профиля будут свои настройки, загрузки и диск. При первом запуске настройте прокси и войдите в аккаунт."
+            "This profile gets its own settings, downloads and disk. Set up your proxy and sign in when you first open Cage."
           ).fixedSize(horizontal: false, vertical: true)
-          TextField("Метка в менеджере (необязательно)", text: $settings.label)
+          TextField("Profile label (optional)", text: $settings.label)
           HStack {
             Spacer()
-            Button("Отмена") { settings.creating = false }.keyboardShortcut(.cancelAction)
-            Button("Создать") {
+            Button("Cancel") { settings.creating = false }.keyboardShortcut(.cancelAction)
+            Button("Create") {
               settings.creating = false
               do {
                 try nextProfile().create(
@@ -345,14 +399,80 @@ struct Panel: View {
       }
   }
 }
+// Pixel coordinates keep the hat and tie readable at menu bar scale.
+func menuBarIcon(_ mono: Bool = false) -> NSImage {
+  if mono {
+    let template = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { _ in
+      NSGraphicsContext.current?.shouldAntialias = false
+      let glyph = [
+        "      ########      ",
+        "      ########      ",
+        "                    ",
+        "   ##############   ",
+        "   ##############   ",
+        "                    ",
+        "   ##############   ",
+        "   ###  ####  ###   ",
+        "   ###  ####  ###   ",
+        "   ###  ####  ###   ",
+        " ################## ",
+        " #####        ##### ",
+        " ######  ##  ###### ",
+        "   ##### ## #####   ",
+        "   #### #### ####   ",
+        "    # # #### # #    ",
+        "    # #  ##  # #    ",
+        "         ##         ",
+      ]
+      NSColor.black.setFill()
+      for (y, line) in glyph.enumerated() {
+        for (x, c) in line.enumerated() where c == "#" {
+          NSBezierPath(rect: NSRect(x: x, y: 17 - y, width: 1, height: 1)).fill()
+        }
+      }
+      return true
+    }
+    template.isTemplate = true
+    template.accessibilityDescription = "Cage Manager"
+    return template
+  }
+  let image = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { _ in
+    NSGraphicsContext.current?.shouldAntialias = false
+    let orange = NSColor(srgbRed: 1, green: 0.42, blue: 0.21, alpha: 1)
+    let ink = NSColor(white: 0.09, alpha: 1)
+    let blue = NSColor(srgbRed: 0.10, green: 0.35, blue: 1, alpha: 1)
+    let edge = NSColor.white.withAlphaComponent(0.82)
+    func box(_ color: NSColor, _ x: Int, _ top: Int, _ w: Int, _ h: Int) {
+      color.setFill()
+      NSBezierPath(rect: NSRect(x: x, y: 18 - top - h, width: w, height: h)).fill()
+    }
+    box(orange, 3, 6, 14, 9)
+    box(orange, 1, 10, 18, 3)
+    for x in [4, 7, 12, 15] { box(orange, x, 15, 1, 2) }
+    for x in [6, 12] { box(ink, x, 7, 2, 3) }
+    box(edge, 5, 0, 10, 5)
+    box(edge, 2, 3, 16, 3)
+    box(ink, 6, 1, 8, 3)
+    box(.systemYellow, 6, 3, 8, 1)
+    box(ink, 3, 4, 14, 2)
+    box(.white, 6, 11, 8, 1)
+    box(.white, 7, 12, 6, 1)
+    box(blue, 9, 11, 2, 6)
+    box(blue, 8, 14, 4, 2)
+    box(blue, 9, 17, 2, 1)
+    return true
+  }
+  image.isTemplate = false
+  image.accessibilityDescription = "Cage Manager"
+  return image
+}
 final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
   lazy var settings = Settings()
   var status: NSStatusItem?
   func installMenu() {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    let icon = NSImage(
-      systemSymbolName: "square.stack.3d.up.fill", accessibilityDescription: "Cage Manager")
-    icon?.isTemplate = true
+    let item = NSStatusBar.system.statusItem(withLength: 26)
+    let icon = menuBarIcon(settings.monochrome)
+    settings.iconChanged = { [weak item] mono in item?.button?.image = menuBarIcon(mono) }
     item.button?.image = icon
     item.button?.toolTip = "Cage Manager"
     let menu = NSMenu()
@@ -360,7 +480,42 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     item.menu = menu
     status = item
   }
+  private var outsideClick: Any?
+  private var focusChange: NSObjectProtocol?
+  private weak var trackingMenu: NSMenu?
+
+  func menuWillOpen(_ menu: NSMenu) {
+    stopWatching()
+    trackingMenu = menu
+    // Finder may already be active when the user clicks the desktop.
+    // Watch only button presses delivered outside our process while tracking.
+    outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [
+      .leftMouseDown, .rightMouseDown, .otherMouseDown,
+    ]) { [weak menu] _ in
+      menu?.cancelTrackingWithoutAnimation()
+    }
+    focusChange = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { [weak menu] note in
+      guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+        app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+      else { return }
+      menu?.cancelTrackingWithoutAnimation()
+    }
+  }
+  func applicationDidResignActive(_ notification: Notification) {
+    trackingMenu?.cancelTrackingWithoutAnimation()
+  }
+  func stopWatching() {
+    if let outsideClick { NSEvent.removeMonitor(outsideClick) }
+    if let focusChange { NSWorkspace.shared.notificationCenter.removeObserver(focusChange) }
+    outsideClick = nil
+    focusChange = nil
+    trackingMenu = nil
+  }
+  func menuDidClose(_ menu: NSMenu) { stopWatching() }
   func menuNeedsUpdate(_ menu: NSMenu) {
+    guard trackingMenu == nil else { return }
     menu.removeAllItems()
     settings.refresh()
     @discardableResult func add(_ name: String, _ selector: Selector, _ symbol: String)
@@ -371,27 +526,29 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
       row.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
       return row
     }
-    add("Открыть Cage Manager", #selector(showWindow), "macwindow")
-    add("Создать профиль…", #selector(createProfile), "plus")
+    add("Open Cage Manager", #selector(showWindow), "macwindow")
+    add("New Profile…", #selector(createProfile), "plus")
     let list = profiles()
     if !list.isEmpty {
       menu.addItem(.separator())
       for p in list {
-        let active = p.running != nil
+        let active = p.livePID != nil
         add(
-          (active ? "Показать " : "Запустить ") + p.title, #selector(runProfile(_:)),
+          (active ? "Show " : "Launch ") + p.title, #selector(runProfile(_:)),
           active ? "macwindow.on.rectangle" : "play.fill"
         ).tag = p.id
       }
     }
     menu.addItem(.separator())
-    add("Восстановить ярлыки", #selector(restore), "arrow.clockwise")
+    add("Restore Shortcuts", #selector(restore), "arrow.clockwise")
     let login = add(
-      settings.pending ? "Разрешить автозапуск…" : "Запускать при входе", #selector(toggleLogin),
+      settings.pending ? "Allow Open at Login…" : "Open at Login", #selector(toggleLogin),
       "power")
     login.state = settings.login ? .on : .off
+    add("Monochrome Icon", #selector(toggleMono), "circle.lefthalf.filled").state =
+      settings.monochrome ? .on : .off
     menu.addItem(.separator())
-    add("Завершить Cage Manager", #selector(quitManager), "power.circle")
+    add("Quit Cage Manager", #selector(quitManager), "power.circle")
   }
   @objc func showWindow() {
     NSApp.setActivationPolicy(.regular)
@@ -403,6 +560,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     showWindow()
     settings.newProfile()
   }
+  @objc func toggleMono() { settings.monochrome.toggle() }
   @objc func toggleLogin() { settings.setLogin(!settings.login) }
   @objc func quitManager() { NSApp.terminate(nil) }
   @objc func restore() {
@@ -454,16 +612,16 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
     let item = menu.addItem(withTitle: "Cage Manager", action: nil, keyEquivalent: "")
     let appMenu = NSMenu()
     appMenu.addItem(
-      withTitle: "Скрыть окно", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+      withTitle: "Hide Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     appMenu.addItem(
-      withTitle: "Завершить Cage Manager", action: #selector(NSApplication.terminate(_:)),
+      withTitle: "Quit Cage Manager", action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     item.submenu = appMenu
-    let edit = menu.addItem(withTitle: "Правка", action: nil, keyEquivalent: "")
-    let sub = NSMenu(title: "Правка")
+    let edit = menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "")
+    let sub = NSMenu(title: "Edit")
     for (t, s, k) in [
-      ("Вырезать", "cut:", "x"), ("Копировать", "copy:", "c"), ("Вставить", "paste:", "v"),
-      ("Выбрать всё", "selectAll:", "a"),
+      ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
+      ("Select All", "selectAll:", "a"),
     ] { sub.addItem(withTitle: t, action: Selector(s), keyEquivalent: k) }
     edit.submenu = sub
     NSApp.mainMenu = menu

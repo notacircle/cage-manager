@@ -1,117 +1,96 @@
 <p align="center"><img src="preview.png" width="100" alt="Cage Manager"></p>
 
-# Cage Manager для macOS
+# Cage Manager for macOS
 
-Нативный менеджер профилей для [Claude Cage](https://github.com/Lee-xeo/Claude-Cage). Создаёт отдельные пронумерованные ярлыки и запускает несколько экземпляров одной установленной копии Cage. Можно держать рабочее и личное окружения открытыми одновременно.
+Run several [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) profiles from a single installation. Give each profile its own settings, downloads and numbered shortcut. Open any profile from the menu bar, Finder or Dock.
 
-Интерфейс на русском языке. Проект независимый. Сам Cage, учётные записи, настройки сети и виртуальные диски в комплект не входят.
+**[Download Cage Manager 1.2.1 for Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.1-arm64.dmg)** · [SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.1-arm64.dmg.sha256) · [Releases](https://github.com/notacircle/cage-manager/releases)
 
-## [Скачать DMG для Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.0-arm64.dmg)
+## Install from the disk image
 
-Для Mac с Apple Silicon и macOS 14 или новее. Xcode для установки из DMG не нужен.
+1. Use a Mac with Apple Silicon and macOS 14 or later. Install [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) at `/Applications/Cage.app`. Cage Manager relies on the `CLAUDE_CAGE_CONFIG` support in Cage 0.2.7. Cage has its own system requirements.
+2. Download the DMG and its matching checksum file. To verify the download, open Terminal in the download folder and run `shasum -a 256 -c Cage-Manager-1.2.1-arm64.dmg.sha256`. Expect `OK`.
+3. Open the DMG, drag **Cage Manager** to **Applications**, eject the image and launch the installed copy. No compiler is needed.
+4. The build is ad hoc signed and has no Apple Developer ID or notarization. macOS may block the first launch. If you trust the source and verified the download, check **System Settings → Privacy & Security** for **Open Anyway** after attempting to open the app. Stop if the checksum fails or macOS reports malware.
 
-1. Установите [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) в `/Applications/Cage.app`. Менеджер рассчитан на поддержку `CLAUDE_CAGE_CONFIG` в Cage 0.2.7.
-2. Скачайте DMG по ссылке выше и [файл SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.0-arm64.dmg.sha256). Эти файлы также предназначены для раздела [Releases](https://github.com/notacircle/cage-manager/releases). В Terminal в папке загрузок выполните `shasum -a 256 -c Cage-Manager-1.2.0-arm64.dmg.sha256`. Ожидается результат `OK`.
-3. Откройте образ, перетащите **Cage Manager** в **Applications**, извлеките образ. Запускайте установленную копию из Программ.
-4. Сборка подписана локально, без Developer ID и нотариального заверения Apple. Если macOS не может проверить разработчика, убедитесь в происхождении файла. Если доверяете сборке, после попытки открытия найдите в системных настройках «Конфиденциальность и безопасность» → «Открыть всё равно». При несовпадении суммы или предупреждении о вредоносном ПО не запускайте файл.
+Cage Manager is an independent utility. It does not include Cage, accounts, proxy settings or virtual disks.
 
-## Строка меню и автозапуск
+## Create and open a profile
 
-- Красная кнопка окна и **⌘W** скрывают менеджер из Dock. Нажмите значок стопки слоёв в верхней строке macOS и выберите **Открыть Cage Manager**. Повторный запуск приложения также возвращает окно.
-- В меню доступны создание профиля, запуск или показ каждого Cage, восстановление ярлыков и выход. Для полного выхода выберите **Завершить Cage Manager** или нажмите **⌘Q** в окне менеджера.
-- Отметьте **Запускать при входе** в окне или меню. Настройка использует системную службу объектов входа. Если macOS запросит разрешение, подтвердите его в системных настройках → Основные → Объекты входа. Снятие галочки отключает автозапуск. При входе открывается только менеджер.
+1. Click **Create** or press **⌘N**. Add an optional label such as “Work”. The label appears in the manager and menu.
+2. Click **Create**. The first available number is used. Existing folders and shortcuts are skipped.
+3. Click **Launch**. Complete the initial setup in Cage, configure your network and sign in. Cage creates the virtual environment and manages its disk.
+4. Repeat for additional profiles. Configure each account, proxy and set of shared projects separately. Choose CPU and memory limits in Cage.
+5. Click the folder icon to reveal a numbered shortcut in `~/Applications`. Drag it to the Dock for direct access. Shortcuts also work when the manager has quit.
 
-## Альтернатива для разработчиков — сборка из исходников
+**Show** brings a tracked instance to the front. **Restore Shortcuts** recreates missing launchers and preserves existing ones. To stop a virtual machine, use Cage's own controls.
 
-Установите Xcode с компилятором Swift и macOS SDK, запустите один раз и завершите настройку. Для создания ярлыков используются системные утилиты `codesign` и `iconutil`.
+## Menu bar and login
 
-На странице репозитория выберите **Code → SSH** и скопируйте адрес. Если SSH не настроен, скачайте **Code → Download ZIP**, распакуйте архив и откройте Terminal в распакованной папке. В этом случае пропустите первый блок.
+The orange character wearing a hat and blue tie opens the menu. Use it to open the manager, create a profile, launch or show a profile, restore shortcuts, change login behavior or quit. Click outside the menu or press Escape to dismiss it.
 
-```bash
-# Замените SSH_URL на скопированный адрес репозитория.
-git clone SSH_URL cage-manager
-cd cage-manager
-```
+Enable **Monochrome Icon** in the window or menu for a single-color character that adapts to the menu bar. Turn it off to restore the orange character and blue tie. Your choice is saved locally.
 
-В каталоге с файлом `Manager.swift` выполните
+The red close button and **⌘W** hide the window and Dock icon. Reopen the app from the menu bar or Finder. **⌘Q** or **Quit Cage Manager** exits the manager. Running Cage instances stay open.
 
-```bash
-xcrun swiftc --version
-bash build.sh --test
-bash build.sh
-```
+Enable **Open at Login** in the window or menu to start just the manager when you sign in. This is off by default. If macOS requests approval, use **System Settings → General → Login Items**. Uncheck the setting to disable it.
 
-Тест использует временную папку, создаёт два профиля, проверяет восстановление ярлыка и пропуск занятого номера. Реальные профили и виртуальные машины он не запускает.
+## Upgrade from an earlier version
 
-Для первой установки выполните
+1. Quit Cage Manager with **⌘Q**. Replace the app in its existing location. Avoid keeping two active installations in Applications and ~/Applications.
+2. **Refresh existing numbered shortcuts** to pick up the new launch protection. Move only the numbered launcher apps created by Cage Manager to a backup folder. Open the updated manager and click **Restore Shortcuts**. Leave profile data and virtual disks in place.
+3. Check **Open at Login** and try one profile before starting the rest. Update Cage separately.
 
-```bash
-mkdir -p "$HOME/Applications"
-if [ ! -e "$HOME/Applications/Cage Manager.app" ]; then
-  ditto "build/Cage Manager.app" "$HOME/Applications/Cage Manager.app" &&
-    open "$HOME/Applications/Cage Manager.app"
-else
-  echo "Менеджер уже установлен. См. раздел об обновлении."
-fi
-```
+## Storage and launch behavior
 
-Сборка локальная, с подписью ad hoc, без нотариального заверения Apple. Приложение после установки можно открыть через Spotlight или Finder → «Переход» → «Перейти к папке» → `~/Applications`. Запускать через sudo не нужно.
+Replace N with the profile number, for example `~/.cc-1/`.
 
-Для сборки образа и файла SHA-256 выполните `bash dmg.sh`. Они появятся в `build/`.
-
-## Первый профиль
-
-1. Нажмите **Создать** или **⌘N**. Укажите необязательную метку, например «Работа». Она появится в списке менеджера.
-2. Подтвердите создание. Появятся папки профиля и загрузок, а также ярлык **Cage 1.app**. Занятые имена пропускаются.
-3. Нажмите **Запустить**. В открывшемся Cage завершите первичную настройку, укажите параметры сети и войдите в нужную учётную запись. Виртуальное окружение и диск подготавливает сам Cage.
-4. Создайте следующие профили тем же способом. Для каждого отдельно выберите аккаунт, прокси и доступные папки с проектами.
-5. Перетащите нужные ярлыки из `~/Applications` в Dock. Можно запускать их напрямую, даже когда менеджер закрыт.
-
-Кнопка **Показать** активирует уже запущенное через менеджер или ярлык приложение. Значок папки показывает ярлык в Finder. **Восстановить ярлыки** создаёт недостающие ярлыки, сохраняя существующие. Чтобы остановить окружение, воспользуйтесь средствами самого Cage. Закрытие менеджера не останавливает запущенные окружения.
-
-## Как это работает
-
-Менеджер написан на Swift с использованием SwiftUI и AppKit. Каждый ярлык содержит копию исполняемого файла менеджера и номер профиля в `Info.plist`. В режиме ярлыка программа сразу открывает нужное окружение и завершается.
-
-Через `NSWorkspace.OpenConfiguration` менеджер запрашивает новый экземпляр Cage и передаёт абсолютный путь к конфигурации в `CLAUDE_CAGE_CONFIG`. Для защиты от двойного запуска используется блокировка файла. Для распознавания окна проверяются PID, идентификатор приложения и время запуска. Запущенные другими способами процессы могут не распознаться. Статус окна не показывает состояние гостевой ОС.
-
-| Путь для профиля N | Содержимое |
+| Path | Contents |
 | --- | --- |
-| `~/.cc-N/` | Настройки профиля, включая `config.json` после инициализации Cage |
-| `~/.cc-N-downloads/` | Выделенная папка загрузок |
-| `~/Applications/Cage N.app` | Ярлык с номером |
-| `~/Library/Application Support/Cage Manager/` | Метки `N.profile`, необязательные имена каталогов `N.directory`, сведения о процессах `N.session` и блокировки `N.lock` |
+| `~/.cc-N/` | Profile data and, after setup, `config.json` |
+| `~/.cc-N-downloads/` | Dedicated downloads folder |
+| `~/Applications/Cage N.app` | Numbered launcher |
+| `~/Library/Application Support/Cage Manager/` | Labels in `N.profile`, optional legacy folder names in `N.directory`, session records and locks |
 
-Замените N на номер, например `~/.cc-1/`. Менеджер показывает зарегистрированные профили. Он не импортирует автоматически стандартный профиль Cage или произвольные папки с дисками.
+The manager lists registered profiles. It does not automatically import an existing default Cage profile. A legacy folder mapping can point to a different hidden folder inside the user's home directory.
 
-**Границы разделения.** Все экземпляры работают под одним пользователем macOS и используют одну копию Cage. Системные разрешения, некоторые настройки приложения и явно подключённые общие папки могут быть общими. Если два профиля открыли один каталог проекта, изменения видны обоим. Количество профилей программно не ограничено, но одновременная работа зависит от ресурсов Mac.
+The SwiftUI window, AppKit menu and numbered launchers share one launch function. Each shortcut embeds a copy of the executable and a profile number in its property list. The launcher obtains a per-profile file lock before reading the session. It checks the process ID and kernel start time before looking up the app window. For older session records it checks the bundle identifier and launch date. It activates an existing instance or opens a new one with `NSWorkspace`, passing the absolute profile configuration path via `CLAUDE_CAGE_CONFIG`. It holds the lock until the launch callback records the session.
 
-## Обновление и резервная копия
+Duplicate protection applies to profiles launched through this manager and updated shortcuts. Processes started independently or with missing session records may not be recognized. **Show** indicates a tracked app process, not the state of its guest OS.
 
-Перед изменениями сохраните работу, остановите окружения и закройте Cage и менеджер. Скопируйте папку менеджера, каталоги профилей, загрузки, фактическое хранилище виртуальных дисков и внешние проекты. Учитывайте символические ссылки и выбранное в Cage расположение диска. Держите резервные копии в закрытом месте. Не добавляйте их в Git.
+Profiles run under the same macOS user and share the installed Cage app. System permissions, some app preferences and explicitly shared project folders can be common to several profiles. Changes to a shared project are visible to all profiles using it. Available memory, CPU and disk space limit how many environments can run at once.
 
-Для обновления из DMG завершите менеджер через ⌘Q и замените старое приложение в той же папке. Не оставляйте одновременно две копии в Программах и ~/Applications. После обновления проверьте состояние автозапуска.
+## Back up and remove
 
-При сборке из исходников
+Save your work, stop the environments and quit both apps before backup. Include the manager's support folder, profile directories, downloads, the actual virtual disk locations configured in Cage and any external projects. Follow symbolic links to identify separately stored data. Keep backups private.
 
-1. В каталоге исходников выполните `git pull --ff-only` или скачайте свежий ZIP. Затем выполните `bash build.sh --test` и `bash build.sh`.
-2. Переместите предыдущий `Cage Manager.app` в резервную папку и повторите установку. Для отката верните прежнее приложение.
-3. Чтобы обновить код самих ярлыков, переместите созданные менеджером `Cage N.app` в резервную папку и нажмите **Восстановить ярлыки**. Конфигурации и диски оставьте на месте.
+To remove the manager, disable **Open at Login**, quit and move the manager and its numbered launchers to the Trash. This leaves profile data in place. To hide one profile, move its shortcut and corresponding `N.profile` marker to a backup folder after stopping it. Restore the marker and use **Restore Shortcuts** to bring it back. Verify your backup before removing any virtual disk.
 
-Сам Cage обновляется отдельно. После его обновления проверьте запуск одного профиля перед одновременным запуском остальных.
+## Troubleshooting
 
-## Если что-то пошло не так
+- **Cage missing.** Check the exact path `/Applications/Cage.app`.
+- **Missing launcher.** Check write access to `~/Applications` and use **Restore Shortcuts**. If an unrelated app uses the same name, resolve that conflict first.
+- **Unexpected first-run setup.** Stop and verify the profile number, configuration path and storage location. Avoid resetting a disk during diagnosis.
+- **Menu bar icon missing.** Check the available space in the menu bar and reopen the manager from Finder.
+- **Build error.** Check `xcode-select -p`, `xcrun --find swiftc` and `xcrun --show-sdk-path`. Select the intended toolchain in Xcode → Settings → Locations.
 
-- **Не найден Cage.** Проверьте точное имя и путь `/Applications/Cage.app`.
-- **Ошибка сборки.** Проверьте `xcode-select -p`, `xcrun --find swiftc`, `xcrun --show-sdk-path` и выбор Command Line Tools в Xcode → Settings → Locations.
-- **Пропущен номер.** В домашней папке уже есть каталог профиля, загрузок или одноимённый ярлык. Не удаляйте их без проверки.
-- **Нет ярлыка.** Проверьте доступ на запись в `~/Applications`, затем нажмите **Восстановить ярлыки**. При совпадении имени с чужим приложением сначала перенесите его в безопасное место.
-- **Cage предлагает новую настройку вместо существующего окружения.** Остановитесь и проверьте номер профиля, конфигурацию и доступность хранилища. Не запускайте сброс диска ради диагностики.
+## Build from source
 
-## Удаление
+Install Xcode with the Swift compiler and macOS SDK, then open it once to finish setup. The app uses SwiftUI, AppKit and Service Management. Shortcut creation uses the system tools `codesign` and `iconutil`.
 
-Снимите галочку автозапуска и завершите менеджер через ⌘Q. Переместите его приложение и созданные им ярлыки в Корзину. Данные профилей при этом сохраняются. Чтобы убрать отдельный профиль из списка, после остановки окружения перенесите его ярлык и файл `N.profile` в резервную папку. Для восстановления верните метку и восстановите ярлык. Удалять виртуальные диски следует только после проверки резервной копии.
+```bash
+git clone git@github.com:notacircle/cage-manager.git
+cd cage-manager
+bash build.sh --test
+bash test-launch.sh
+bash build.sh
+open "build/Cage Manager.app"
+```
 
-## Благодарности
+Alternatively, download the source ZIP, extract it and start from the first build command in the extracted folder. Run tests in a logged-in macOS desktop session. The first test checks creation, numbering, legacy mapping and shortcut restoration. The launch test opens temporary probe applications and submits 48 requests across two profiles, including a restart. Neither test launches a real Cage environment.
 
-Иконка менеджера адаптирована из значка Claude Cage. Условия использования исходного материала приведены в [CAGE-LICENSE.txt](CAGE-LICENSE.txt). Номерные значки формируются локально из иконки установленного Cage.
+Run `bash dmg.sh` to build and verify a compressed image and write its checksum under `build/`. For a release, update the version in Info.plist, release notes and download links. Place the matching DMG and checksum in `dist/`. The GitHub Actions workflow verifies both files before publishing the release.
+
+## Credits
+
+The manager icon is adapted from Claude Cage. See [CAGE-LICENSE.txt](CAGE-LICENSE.txt) for the upstream license. Numbered launchers use the icon of the local Cage installation.

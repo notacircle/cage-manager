@@ -1,9 +1,13 @@
-## Cage Manager 1.2.0 для Mac с Apple Silicon
+## Cage Manager 1.2.1 for Apple Silicon
 
-Скачайте **Cage-Manager-1.2.0-arm64.dmg** в разделе Assets, откройте образ и перетащите Cage Manager в Applications. Извлеките образ и запустите установленное приложение. Собирать проект не нужно. Требуется macOS 14 или новее и отдельно установленный [Cage](https://github.com/Lee-xeo/Claude-Cage/releases) в /Applications/Cage.app.
+Download **Cage-Manager-1.2.1-arm64.dmg** from Assets and drag Cage Manager to Applications. Requires macOS 14 or later and [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) installed in /Applications/Cage.app.
 
-- Красная кнопка и ⌘W скрывают окно. Менеджер остаётся в строке меню под значком стопки слоёв.
-- Из меню можно открыть менеджер, создать профиль, запустить или показать Cage, восстановить ярлыки и выйти.
-- Галочка «Запускать при входе» добавляет менеджер в объекты входа macOS. По умолчанию выключена. Профили автоматически не запускаются.
+- English interface, menu, messages and documentation.
+- A pixel-art character with a hat and a blue tie in the menu bar. Choose **Monochrome Icon** for a light or dark version that follows macOS.
+- Closing the window keeps the manager in the menu bar. Choose **Monochrome Icon** for a light or dark version that follows macOS. Click outside the menu to dismiss it.
+- Optional Open at Login starts the manager without launching profiles.
+- Per-profile launch protection shared by the window, menu and shortcuts. Tested with concurrent requests and a restart.
 
-Сборка подписана локально (ad hoc), без Apple Developer ID и нотариального заверения. macOS может заблокировать первый запуск. Сверьте SHA-256 по файлу из этого же релиза и ознакомьтесь с инструкциями в README. При обновлении завершите старую версию через ⌘Q и замените её, не оставляя две копии.
+**Upgrading?** Quit the manager, replace the app and move your old numbered launcher apps to a backup folder. Use **Restore Shortcuts** to update their embedded launch code. Keep your profile folders in place.
+
+This build uses an ad hoc signature and is not notarized. macOS may require approval on first launch. See the README for checksum verification and installation details.

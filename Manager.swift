@@ -662,6 +662,61 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
   }
   @objc func selectIcon(_ sender: NSMenuItem) { settings.monochrome = sender.tag == 1 }
   @objc func toggleLogin() { settings.setLogin(!settings.login) }
+  private var quitPrompt: NSAlert?
+  private var quitKeys: Any?
+
+  private func installQuitShortcut() {
+    // Limit confirmation to keyboard events in the manager. Explicit menu commands,
+    // system termination and the numbered launchers keep their normal behavior.
+    quitKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+      guard let self, modifiers == .command,
+        event.characters(byApplyingModifiers: .command)?.lowercased() == "q"
+          || event.charactersIgnoringModifiers?.lowercased() == "q"
+      else { return event }
+      if !event.isARepeat { self.confirmQuit() }
+      return nil
+    }
+  }
+
+  private func confirmQuit() {
+    guard !settings.transferring else { NSSound.beep(); return }
+    if let prompt = quitPrompt {
+      prompt.buttons[1].performClick(nil)
+      return
+    }
+    guard var parent = window else { return }
+    if !parent.isVisible || parent.isMiniaturized { showWindow() }
+    while let sheet = parent.attachedSheet { parent = sheet }
+    let alert = NSAlert()
+    alert.messageText = "Quit Cage Manager?"
+    alert.informativeText =
+      "Hide the window to keep Cage Manager in the menu bar. Press ⌘Q again to quit. Running Cage profiles will stay open."
+    alert.addButton(withTitle: "Hide in Menu Bar").keyEquivalent = "\r"
+    let quit = alert.addButton(withTitle: "Quit")
+    quit.keyEquivalent = "q"
+    quit.keyEquivalentModifierMask = .command
+    alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+    quitPrompt = alert
+    alert.beginSheetModal(for: parent) { [weak self] result in
+      guard let self else { return }
+      self.quitPrompt = nil
+      switch result {
+      case .alertFirstButtonReturn:
+        DispatchQueue.main.async {
+          if !self.settings.transferring { self.hideManager() }
+        }
+      case .alertSecondButtonReturn: DispatchQueue.main.async { self.quitManager() }
+      default: break
+      }
+    }
+  }
+
+  private func hideManager() {
+    window?.orderOut(nil)
+    NSApp.setActivationPolicy(.accessory)
+  }
+
   @objc func quitManager() { NSApp.terminate(nil) }
   @objc func restore() {
     do { for p in profiles() { try p.makeShortcut() } } catch {
@@ -688,8 +743,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
   }
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     if settings.transferring || sender.attachedSheet != nil { return false }
-    sender.orderOut(nil)
-    NSApp.setActivationPolicy(.accessory)
+    hideManager()
     return false
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
@@ -721,6 +775,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuD
       NSApp.dockTile.display()
     }
     installMenu()
+    installQuitShortcut()
     NSApp.setActivationPolicy(.regular)
     let menu = NSMenu()
     let item = menu.addItem(withTitle: "Cage Manager", action: nil, keyEquivalent: "")

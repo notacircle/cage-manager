@@ -4,12 +4,12 @@
 
 Run several [Claude Cage](https://github.com/Lee-xeo/Claude-Cage) profiles from a single installation. Give each profile its own settings, downloads and numbered shortcut. Open any profile from the menu bar, Finder or Dock.
 
-**[Download Cage Manager 1.3.0 for Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.3.0-arm64.dmg)** · [SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.3.0-arm64.dmg.sha256) · [Releases](https://github.com/notacircle/cage-manager/releases)
+**[Download Cage Manager 1.3.1 for Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.3.1-arm64.dmg)** · [SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.3.1-arm64.dmg.sha256) · [Releases](https://github.com/notacircle/cage-manager/releases)
 
 ## Install from the disk image
 
 1. Use a Mac with Apple Silicon and macOS 14 or later. Install [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) at `/Applications/Cage.app`. Cage Manager relies on the `CLAUDE_CAGE_CONFIG` support in Cage 0.2.8. Cage has its own system requirements.
-2. Download the DMG and its matching checksum file. To verify the download, open Terminal in the download folder and run `shasum -a 256 -c Cage-Manager-1.3.0-arm64.dmg.sha256`. Expect `OK`.
+2. Download the DMG and its matching checksum file. To verify the download, open Terminal in the download folder and run `shasum -a 256 -c Cage-Manager-1.3.1-arm64.dmg.sha256`. Expect `OK`.
 3. Open the DMG, drag **Cage Manager** to **Applications**, eject the image and launch the installed copy. No compiler is needed.
 4. The build is ad hoc signed and has no Apple Developer ID or notarization. macOS may block the first launch. If you trust the source and verified the download, check **System Settings → Privacy & Security** for **Open Anyway** after attempting to open the app. Stop if the checksum fails or macOS reports malware.
 
@@ -49,13 +49,13 @@ The orange character wearing a hat and blue tie opens the menu. Use it to open t
 
 Choose either preview next to **Icon** in the main window. The selected character has a border and checkmark. The menu also shows both options. The monochrome version adapts to the menu bar. Your choice is saved locally and does not change the full-color Dock icon.
 
-The red close button and **⌘W** hide the window and Dock icon. Reopen the app from the menu bar or Finder. **⌘Q** or **Quit Cage Manager** exits the manager. Running Cage instances stay open.
+The red close button and **⌘W** hide the window and Dock icon. Reopen the app from the menu bar or Finder. Press **⌘Q** to see a confirmation. **Return** hides the manager in the menu bar. **Escape** cancels. Press **⌘Q** again while the prompt is open or click **Quit** to exit. Choosing **Quit Cage Manager** from the menu exits directly. Running Cage instances stay open.
 
 Enable **Open at Login** in the window or menu to start just the manager when you sign in. This is off by default. If macOS requests approval, use **System Settings → General → Login Items**. Uncheck the setting to disable it.
 
 ## Upgrade from an earlier version
 
-1. Quit Cage Manager with **⌘Q**. Replace the app in its existing location. Avoid keeping two active installations in Applications and ~/Applications.
+1. Choose **Quit Cage Manager** from the menu. Replace the app in its existing location. Avoid keeping two active installations in Applications and ~/Applications.
 2. Open the updated manager and click **Restore Shortcuts** to update the launch code embedded in older numbered apps. Keep your profile folders in place.
 3. Check **Open at Login** and try one profile before starting the rest. Update Cage separately.
 

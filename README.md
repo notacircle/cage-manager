@@ -6,12 +6,12 @@
 
 Интерфейс на русском языке. Проект независимый. Сам Cage, учётные записи, настройки сети и виртуальные диски в комплект не входят.
 
-## [Скачать DMG для Apple Silicon](https://github.com/notacircle/cage-manager/releases/latest/download/Cage-Manager-1.2.0-arm64.dmg)
+## [Скачать DMG для Apple Silicon](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.0-arm64.dmg)
 
 Для Mac с Apple Silicon и macOS 14 или новее. Xcode для установки из DMG не нужен.
 
 1. Установите [Claude Cage](https://github.com/Lee-xeo/Claude-Cage/releases) в `/Applications/Cage.app`. Менеджер рассчитан на поддержку `CLAUDE_CAGE_CONFIG` в Cage 0.2.7.
-2. Откройте [последний релиз](https://github.com/notacircle/cage-manager/releases/latest) и скачайте файл с окончанием `.dmg` из Assets. Для сверки скачайте также соседний `.sha256`. В Terminal в папке загрузок выполните `shasum -a 256 -c Cage-Manager-1.2.0-arm64.dmg.sha256`. Ожидается результат `OK`.
+2. Скачайте DMG по ссылке выше и [файл SHA-256](https://github.com/notacircle/cage-manager/raw/refs/heads/main/dist/Cage-Manager-1.2.0-arm64.dmg.sha256). Эти файлы также предназначены для раздела [Releases](https://github.com/notacircle/cage-manager/releases). В Terminal в папке загрузок выполните `shasum -a 256 -c Cage-Manager-1.2.0-arm64.dmg.sha256`. Ожидается результат `OK`.
 3. Откройте образ, перетащите **Cage Manager** в **Applications**, извлеките образ. Запускайте установленную копию из Программ.
 4. Сборка подписана локально, без Developer ID и нотариального заверения Apple. Если macOS не может проверить разработчика, убедитесь в происхождении файла. Если доверяете сборке, после попытки открытия найдите в системных настройках «Конфиденциальность и безопасность» → «Открыть всё равно». При несовпадении суммы или предупреждении о вредоносном ПО не запускайте файл.
 

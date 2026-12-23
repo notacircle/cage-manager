@@ -12,3 +12,6 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/release.yml
+!/dist/
+!/dist/Cage-Manager-*-arm64.dmg
+!/dist/Cage-Manager-*-arm64.dmg.sha256

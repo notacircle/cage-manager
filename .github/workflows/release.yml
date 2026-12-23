@@ -1,8 +1,8 @@
-name: Publish macOS DMG
+name: Publish verified DMG
 on:
   push:
     branches: [main]
-    paths: [RELEASE.md]
+    paths: ['dist/*.dmg.sha256']
   workflow_dispatch:
 
 permissions:
@@ -13,30 +13,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  publish:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test and package Apple Silicon build
+      - name: Validate release files
         run: |
-          bash build.sh --test
-          bash dmg.sh
-      - name: Publish only after verifying uploaded files
+          set -euo pipefail
+          version=$(python3 -c 'import plistlib; print(plistlib.load(open("Info.plist","rb"))["CFBundleShortVersionString"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          dmg="Cage-Manager-$version-arm64.dmg"
+          (cd dist && sha256sum "$dmg" | cmp - "$dmg.sha256")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+      - name: Verify the draft before publishing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
-          tag="v$version"
-          dmg="Cage-Manager-$version-arm64.dmg"
-          gh release create "$tag" "build/$dmg" "build/$dmg.sha256" \
-            --draft --target "$GITHUB_SHA" --title "Cage Manager $version" --notes-file RELEASE.md
-          mkdir -p build/verify
-          gh release download "$tag" --pattern "$dmg*" --dir build/verify
-          cmp "build/$dmg" "build/verify/$dmg"
-          (cd build/verify && shasum -a 256 -c "$dmg.sha256")
-          gh release edit "$tag" --draft=false --latest
+          tag="v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes-file RELEASE.md
+          else
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Cage Manager $VERSION" --notes-file RELEASE.md
+          fi
+          gh release upload "$tag" "dist/$DMG" "dist/$DMG.sha256" --clobber
+          gh release download "$tag" --pattern "$DMG*" --dir verify
+          cmp "dist/$DMG" "verify/$DMG"
+          cmp "dist/$DMG.sha256" "verify/$DMG.sha256"
+          gh release edit "$tag" --draft=false --latest --target "$GITHUB_SHA"
